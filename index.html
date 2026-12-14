@@ -2398,10 +2398,10 @@ function ouvrirOccupation() {
   var deadlineHtml = dl.urgent
     ? '<div style="background:#fff0f0;border:1px solid #fca5a5;border-radius:10px;padding:14px 18px;margin-bottom:20px">'
       + '<div style="font-weight:700;color:#c84b00;margin-bottom:4px">&#9888; D\u00e9adline dans <strong>' + dl.diffDays + ' jours</strong> \u2014 30 juin ' + year + '</div>'
-      + '<div style="font-size:13px;color:#7f1d1d">D\u00e9clarez l\'occupation de chaque logement sur <strong>impots.gouv.fr</strong> avant le 30 juin.</div>'
+      + '<div style="font-size:13px;color:#7f1d1d">D\u00e9clarez sur <strong>impots.gouv.fr</strong> (G\u00e9rer mes biens immobiliers) avant le 1er juillet.</div>' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Sans changement : rien \u00e0 faire, cliquez \u00ab Marquer d\u00e9clar\u00e9 \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
       + '</div>'
     : '<div style="background:var(--color-bg-secondary);border:1px solid var(--color-border);border-radius:10px;padding:12px 16px;margin-bottom:20px;font-size:13px;color:var(--color-text-secondary)">'
-      + '&#128197; Prochaine deadline : <strong>30 juin ' + year + '</strong> (' + dl.diffDays + ' jours). V\u00e9rifiez les informations de vos logements.'
+      + '&#128197; Prochaine deadline : <strong>30 juin ' + year + '</strong> (' + dl.diffDays + ' jours). V\u00e9rifiez les informations de vos logements.' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Sans changement : rien \u00e0 faire, cliquez \u00ab Marquer d\u00e9clar\u00e9 \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
       + '</div>';
 
   var progressHtml = total > 0
