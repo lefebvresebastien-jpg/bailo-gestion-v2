@@ -2374,23 +2374,44 @@ function checkOccupAlerts() {
   var dl = occupGetDeadline();
   if (!dl.urgent) return [];
   var done = occupGetDone();
+  var year = occupGetYear(), pStart = new Date(year - 1, 0, 2), pEnd = new Date(year, 0, 1, 23, 59, 59);
+  function inP(v) { if (!v) return false; var d = new Date(v); return !isNaN(d) && d >= pStart && d <= pEnd; }
+  // alerte seulement pour les baux avec arrivée ou départ sur la période (les autres n'ont rien à déclarer)
   return (_allLeases||[]).filter(function(l) {
     var f = (l.data && l.data.formData) ? l.data.formData : {};
-    return f.tenantName && f.rent && !done[l.id];
+    var chg = inP(f.effectiveDate) || inP((l.data && l.data.exitDate) || f.exitDate);
+    return f.tenantName && f.rent && chg && !done[l.id];
   });
 }
 
 function ouvrirOccupation() {
   document.getElementById('occup-overlay')?.remove();
-  var leases = (_allLeases||[]).filter(function(l) {
-    var f = (l.data && l.data.formData) ? l.data.formData : {};
-    return f.tenantName && f.rent;
-  });
   var done = occupGetDone();
   var dl = occupGetDeadline();
   var year = occupGetYear();
-  var doneCount = leases.filter(function(l){ return done[l.id]; }).length;
-  var total = leases.length;
+  // Période à déclarer pour l'échéance de juin `year` : changements entre le 2 janvier (year-1) et le 1er janvier year.
+  var pStart = new Date(year - 1, 0, 2), pEnd = new Date(year, 0, 1, 23, 59, 59);
+  function _d(v) { if (!v) return null; var d = new Date(v); return isNaN(d) ? null : d; }
+  function occupChangement(l) {
+    var f = (l.data && l.data.formData) ? l.data.formData : {};
+    var arr = _d(f.effectiveDate), dep = _d((l.data && l.data.exitDate) || f.exitDate);
+    var ev = [];
+    if (arr && arr >= pStart && arr <= pEnd) ev.push('arriv\u00e9e le ' + arr.toLocaleDateString('fr-FR'));
+    if (dep && dep >= pStart && dep <= pEnd) ev.push('d\u00e9part le ' + dep.toLocaleDateString('fr-FR'));
+    return ev;
+  }
+  var leases = (_allLeases||[]).filter(function(l) {
+    var f = (l.data && l.data.formData) ? l.data.formData : {};
+    if (!(f.tenantName && f.rent)) return false;
+    // bail terminé avant la période : plus rien à déclarer
+    if (leaseStatus(l) === 'ended') { var dep = _d((l.data && l.data.exitDate) || f.exitDate); if (!dep || dep < pStart) return false; }
+    return true;
+  });
+  leases.forEach(function(l){ l._occEv = occupChangement(l); });
+  leases.sort(function(a, b){ return (b._occEv.length > 0) - (a._occEv.length > 0); });
+  var aDeclarer = leases.filter(function(l){ return l._occEv.length > 0; });
+  var doneCount = aDeclarer.filter(function(l){ return done[l.id]; }).length;
+  var total = aDeclarer.length;
   var pct = total > 0 ? Math.round(doneCount/total*100) : 0;
   var fc = new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0});
   var COLORS = ['#1a56db','#057a55','#b45309','#6c2bd9','#c81e1e','#0694a2'];
@@ -2398,16 +2419,16 @@ function ouvrirOccupation() {
   var deadlineHtml = dl.urgent
     ? '<div style="background:#fff0f0;border:1px solid #fca5a5;border-radius:10px;padding:14px 18px;margin-bottom:20px">'
       + '<div style="font-weight:700;color:#c84b00;margin-bottom:4px">&#9888; D\u00e9adline dans <strong>' + dl.diffDays + ' jours</strong> \u2014 30 juin ' + year + '</div>'
-      + '<div style="font-size:13px;color:#7f1d1d">D\u00e9clarez sur <strong>impots.gouv.fr</strong> (G\u00e9rer mes biens immobiliers) avant le 1er juillet.</div>' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Sans changement : rien \u00e0 faire, cliquez \u00ab Marquer d\u00e9clar\u00e9 \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
+      + '<div style="font-size:13px;color:#7f1d1d">D\u00e9clarez sur <strong>impots.gouv.fr</strong> (G\u00e9rer mes biens immobiliers) avant le 1er juillet.</div>' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Bailo rep\u00e8re seul les arriv\u00e9es et d\u00e9parts de vos baux ; les autres logements sont marqu\u00e9s \u00ab rien \u00e0 faire \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
       + '</div>'
     : '<div style="background:var(--color-bg-secondary);border:1px solid var(--color-border);border-radius:10px;padding:12px 16px;margin-bottom:20px;font-size:13px;color:var(--color-text-secondary)">'
-      + '&#128197; Prochaine deadline : <strong>30 juin ' + year + '</strong> (' + dl.diffDays + ' jours). V\u00e9rifiez les informations de vos logements.' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Sans changement : rien \u00e0 faire, cliquez \u00ab Marquer d\u00e9clar\u00e9 \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
+      + '&#128197; Prochaine deadline : <strong>30 juin ' + year + '</strong> (' + dl.diffDays + ' jours). V\u00e9rifiez les informations de vos logements.' + '<div style="font-size:12px;margin-top:6px;line-height:1.5">\u00c0 d\u00e9clarer <b>uniquement</b> pour les logements dont l\u2019occupation a chang\u00e9 entre le 2 janvier ' + (year-1) + ' et le 1er janvier ' + year + ' (nouveau locataire, d\u00e9part, logement devenu vide ou occup\u00e9 gratuitement) ou jamais d\u00e9clar\u00e9s. Bailo rep\u00e8re seul les arriv\u00e9es et d\u00e9parts de vos baux ; les autres logements sont marqu\u00e9s \u00ab rien \u00e0 faire \u00bb. Biens de la SCI : depuis l\u2019espace professionnel de la SCI. Amende : 150 \u20ac par local en cas d\u2019oubli.</div>'
       + '</div>';
 
-  var progressHtml = total > 0
+  var progressHtml = total === 0 ? '<div style="margin-bottom:20px;padding:12px 16px;border-radius:10px;background:#dcfce7;color:#166534;font-size:13px;font-weight:600">\u2713 Aucun changement d\u2019occupation d\u00e9tect\u00e9 sur la p\u00e9riode : rien \u00e0 d\u00e9clarer (pensez aux logements devenus vides sans bail).</div>' : total > 0
     ? '<div style="margin-bottom:20px">'
       + '<div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:12px;color:var(--color-text-secondary)">'
-      + '<span>Logements d\u00e9clar\u00e9s</span><span>' + doneCount + ' / ' + total + ' (' + pct + '%)</span></div>'
+      + '<span>Changements \u00e0 d\u00e9clarer (2 janv. ' + (year-1) + ' \u2192 1er janv. ' + year + ')</span><span>' + doneCount + ' / ' + total + ' (' + pct + '%)</span></div>'
       + '<div style="height:8px;background:var(--color-border);border-radius:4px;overflow:hidden">'
       + '<div style="height:100%;width:' + pct + '%;background:#1a56db;border-radius:4px;transition:width .3s"></div>'
       + '</div></div>'
@@ -2418,21 +2439,26 @@ function ouvrirOccupation() {
     : leases.map(function(lease, idx) {
         var f = (lease.data && lease.data.formData) ? lease.data.formData : {};
         var isDone = !!done[lease.id];
+        var ev = lease._occEv || [];
+        var aFaire = ev.length > 0;
         var color = COLORS[idx % COLORS.length];
         var loyer = parseFloat(f.rent) || 0;
         var dob = f.tenantDOB ? new Date(f.tenantDOB).toLocaleDateString('fr-FR') : '\u2014';
         var dateDebut = f.effectiveDate ? new Date(f.effectiveDate).toLocaleDateString('fr-FR') : '\u2014';
 
-        var statusHtml = isDone
+        var statusHtml = !aFaire
+          ? '<span style="background:var(--color-bg-secondary);color:var(--color-text-secondary);padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600">Pas de changement \u2014 rien \u00e0 faire</span>'
+          : isDone
           ? '<span style="background:#dcfce7;color:#166534;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700">\u2713 D\u00e9clar\u00e9 le ' + done[lease.id] + '</span>'
             + '<button onclick="occupSetDone(\'' + lease.id + '\',false);ouvrirOccupation()" style="font-size:11px;padding:3px 8px;border:1px solid var(--color-border);border-radius:6px;background:none;cursor:pointer;color:var(--color-text-secondary)">Annuler</button>'
           : '<button onclick="occupSetDone(\'' + lease.id + '\',true);ouvrirOccupation()" style="padding:6px 14px;background:#1a56db;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer">\u2714 Marquer d\u00e9clar\u00e9</button>';
 
-        return '<div style="border:1px solid var(--color-border);border-left:4px solid ' + color + ';border-radius:10px;margin-bottom:12px;overflow:hidden;' + (isDone?'opacity:.65':'') + '">'
+        return '<div style="border:1px solid var(--color-border);border-left:4px solid ' + color + ';border-radius:10px;margin-bottom:12px;overflow:hidden;' + ((isDone || !aFaire)?'opacity:.6':'') + '">'
           + '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;cursor:pointer" onclick="occupToggleDetails(\'' + lease.id + '\')">'
           + '<div>'
           + '<div style="font-weight:600;font-size:14px">' + (f.propertyAddress||'\u2014') + '</div>'
           + '<div style="font-size:12px;color:var(--color-text-secondary);margin-top:2px">' + (f.tenantName||'\u2014') + ' \u00b7 ' + fc.format(loyer) + '/mois</div>'
+          + (aFaire ? '<div style="font-size:11px;font-weight:700;color:#b45309;margin-top:3px">\u26a0 \u00c0 d\u00e9clarer : ' + ev.join(' et ') + '</div>' : '')
           + '</div>'
           + '<div style="display:flex;gap:8px;align-items:center;flex-shrink:0">' + statusHtml
           + '<span style="font-size:18px;color:var(--color-text-secondary)" id="occup-arrow-' + lease.id + '">\u25be</span>'
