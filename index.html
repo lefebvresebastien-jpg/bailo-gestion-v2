@@ -1320,7 +1320,10 @@ function onAuthSuccess(user) {
         div.innerHTML = '<div class="nav-group-label" style="margin-top:8px">Admin</div>'
           + '<a href="https://bailo.pro/admin" target="_blank" class="nav-item" style="color:#f97316">'
           + '<span class="nav-icon">&#9881;</span>'
-          + '<span class="nav-label">Dashboard admin</span></a>';
+          + '<span class="nav-label">Dashboard admin</span></a>'
+          + '<a href="#" class="nav-item" style="color:#8b5cf6" onclick="resetDemo();return false">'
+          + '<span class="nav-icon">&#127917;</span>'
+          + '<span class="nav-label">Créer / réinitialiser la démo</span></a>';
         nav.appendChild(div);
       }
     }, 500);
@@ -7989,6 +7992,20 @@ async function loadLoyers() {
   }).join('');
 }
 
+
+// ── Compte de démonstration (admin) ─────────────────────────────
+async function resetDemo() {
+  if (!confirm('Créer ou remettre à zéro le compte de démonstration (demo@bailo.pro) ?\n\nToutes ses données seront effacées puis recréées. Vos propres données ne sont pas touchées.')) return;
+  showToast('Création de la démo en cours… (environ 10 secondes)', 'info', 8000);
+  try {
+    const sess = (await db.auth.getSession()).data.session;
+    const r = await fetch('/.netlify/functions/seed-demo', { method: 'POST', headers: { Authorization: 'Bearer ' + (sess ? sess.access_token : '') } });
+    const j = await r.json();
+    if (!r.ok || !j.ok) { alert('Erreur démo : ' + (j.error || r.status) + (j.notes && j.notes.length ? '\n\n' + j.notes.join('\n') : '')); return; }
+    alert('✅ Démo prête !\n\nIdentifiant : ' + j.email + '\nMot de passe : ' + j.password + '\n\nValable sur Gestion, Chantier, Finance, Patrimoine et Bnb.' + (j.notes && j.notes.length ? '\n\nRemarques :\n' + j.notes.join('\n') : ''));
+  } catch (e) { alert('Erreur démo : ' + e.message); }
+}
+
 async function toggleLoyer(leaseId, month) {
   var key = leaseId + '_' + month;
   var wasPaye = _loyersStatus[key] === 'paye';
@@ -8182,7 +8199,10 @@ function injectAdminLink() {
   div.innerHTML = '<div class="nav-group-label" style="margin-top:8px;color:#f97316">Admin</div>'
     + '<a href="https://bailo.pro/admin" target="_blank" class="nav-item" style="color:#f97316">'
     + '<span class="nav-icon">&#9881;</span>'
-    + '<span class="nav-label">Dashboard admin</span></a>';
+    + '<span class="nav-label">Dashboard admin</span></a>'
+    + '<a href="#" class="nav-item" style="color:#8b5cf6" onclick="resetDemo();return false">'
+    + '<span class="nav-icon">&#127917;</span>'
+    + '<span class="nav-label">Créer / réinitialiser la démo</span></a>';
   nav.appendChild(div);
   // Fix overflow sidebar
   nav.style.overflowY = 'auto';
