@@ -1282,15 +1282,17 @@ function showAuthError(msg) {
 
 async function handleLogout() {
   await db.auth.signOut();
-  document.getElementById('app').classList.add('hidden');
-  document.getElementById('auth-screen').classList.remove('hidden');
-  document.getElementById('auth-email').value = '';
-  document.getElementById('auth-password').value = '';
+  // CONFIDENTIALITÉ : les données du compte précédent restent en mémoire (baux, alertes, loyers…).
+  // On recharge la page pour qu'un autre compte connecté ensuite ne voie jamais ces restes.
+  try { sessionStorage.clear(); } catch(e) {}
+  window.location.reload();
 }
 
 var _currentUserId = null;
 
 function onAuthSuccess(user) {
+  // Changement de compte sans rechargement : on repart d'une page vierge (aucune donnée de l'ancien compte)
+  if (_currentUserId && _currentUserId !== user.id) { window.location.reload(); return; }
   _currentUserId = user.id;
   _currentUserEmail = user.email;
   patchCrossModuleLinks();
