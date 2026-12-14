@@ -83,9 +83,10 @@ function makePdf(lines) {
   out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
   return Buffer.from(out, 'latin1');
 }
-async function uploadPdf(path, buf) {
-  const res = await fetch(CHANTIER_URL + '/storage/v1/object/documents/' + path, {
-    method: 'POST', headers: { apikey: C_KEY, Authorization: 'Bearer ' + C_KEY, 'Content-Type': 'application/pdf', 'x-upsert': 'true' }, body: buf
+async function uploadPdf(path, buf, base, key) {
+  base = base || CHANTIER_URL; key = key || C_KEY;
+  const res = await fetch(base + '/storage/v1/object/documents/' + path, {
+    method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/pdf', 'x-upsert': 'true' }, body: buf
   });
   if (!res.ok) throw new Error('upload ' + path + ' → ' + res.status + ' ' + (await res.text()).slice(0, 150));
 }
@@ -110,6 +111,12 @@ exports.handler = async (event) => {
     // 2. Remise à zéro — Gestion
     const oldLeases = await G('GET', '/rest/v1/leases?select=id&bailleur_id=eq.' + gid);
     if (oldLeases.length) await softDelete(G, '/rest/v1/messages?lease_id=in.(' + oldLeases.map(l => l.id).join(',') + ')', log);
+    for (const l of oldLeases) {
+      try {
+        const files = await G('POST', '/storage/v1/object/list/documents', { prefix: l.id, limit: 100 });
+        if (files && files.length) await G('DELETE', '/storage/v1/object/documents', { prefixes: files.map(f => l.id + '/' + f.name) });
+      } catch (e) { log.push('(ignoré) ' + e.message) }
+    }
     await softDelete(G, '/rest/v1/leases?bailleur_id=eq.' + gid, log);
     const oldProps = await G('GET', '/rest/v1/properties?select=id&bailleur_id=eq.' + gid);
     if (oldProps.length) await softDelete(G, '/rest/v1/units?property_id=in.(' + oldProps.map(p => p.id).join(',') + ')', log);
@@ -195,6 +202,25 @@ exports.handler = async (event) => {
     quittances.push({ lease_id: lThomas.id, sender: 'Locataire', kind: 'Incident', subject: 'Radiateur de la chambre en panne', body: 'Bonjour, le radiateur de la chambre ne chauffe plus depuis hier soir. Pouvez-vous envoyer quelqu\'un ? Merci, Thomas' });
     quittances.push({ lease_id: lInes.id, sender: 'Bailleur', kind: 'Information', subject: 'Rappel loyer de décembre', body: 'Bonjour Inès, sauf erreur de ma part, le loyer de décembre n\'est pas encore arrivé. Pouvez-vous me tenir au courant ? Bonne journée, Marc Durand' });
     await insert(G, 'messages', quittances);
+
+    // Pièces des locataires (page Documents) : PDF fictifs dans le stockage Gestion
+    const pieces = [
+      [lCamille, 'Assurance', 'Attestation assurance habitation 2026-2027', 'Locataire', ['ATTESTATION D ASSURANCE HABITATION', 'Assure : MOREAU Camille', 'Logement : T2, 18 rue Jean Jaures, 59500 Douai', 'Garanties : incendie, degats des eaux, responsabilite civile locative', 'Periode : du 01/09/2026 au 31/08/2027', 'Assureur : Assurances Exemple (fictif)']],
+      [lThomas, 'Assurance', 'Attestation assurance habitation 2026', 'Locataire', ['ATTESTATION D ASSURANCE HABITATION', 'Assure : LEFORT Thomas', 'Logement : T3, 18 rue Jean Jaures, 59500 Douai', 'Periode : du 15/03/2026 au 14/03/2027', 'Assureur : Mutuelle Exemple (fictif)']],
+      [lInes, 'Caution', 'Acte de cautionnement — M. Garnier', 'Bailleur', ['ACTE DE CAUTIONNEMENT SOLIDAIRE', 'Caution : M. Philippe Garnier (pere de la locataire)', 'Locataire : GARNIER Ines', 'Logement : T1, 18 rue Jean Jaures, 59500 Douai', 'Loyer : 430 EUR + 30 EUR de charges par mois', 'Duree : duree du bail et ses renouvellements']],
+      [lInes, 'EDL', 'État des lieux d\'entrée — T1', 'Bailleur', ['ETAT DES LIEUX D ENTREE', 'Logement : T1, 18 rue Jean Jaures, 59500 Douai', 'Date : 01/04/2026', 'Sejour : bon etat, peinture refaite', 'Cuisine : bon etat, plaques et hotte fonctionnelles', 'Salle d eau : bon etat', 'Compteur electricite : 012345 kWh']],
+      [lRoussel, 'Contrat', 'Bail signé — maison Béthune', 'Bailleur', ['CONTRAT DE LOCATION - LOGEMENT VIDE', 'Bailleur : Marc Durand', 'Locataires : ROUSSEL Antoine et Claire', 'Logement : maison, 7 rue des Lilas, 62400 Bethune', 'Loyer : 820 EUR par mois', 'Prise d effet : 01/06/2022, duree 3 ans renouvelable']]
+    ];
+    const docRows = [];
+    for (const [l, type, titre, sender, lines] of pieces) {
+      const path = l.id + '/' + Date.now() + '_' + titre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_') + '.pdf';
+      try {
+        await uploadPdf(path, makePdf(lines), GESTION_URL, G_KEY);
+        docRows.push({ lease_id: l.id, sender, kind: 'Document', subject: type, body: titre, file_name: titre + '.pdf', file_type: 'application/pdf',
+          file_data: GESTION_URL + '/storage/v1/object/public/documents/' + path, status: 'traité', replies: [] });
+      } catch (e) { log.push('pièce locataire : ' + e.message) }
+    }
+    if (docRows.length) { try { await insert(G, 'messages', docRows) } catch (e) { log.push('pièces : ' + e.message) } }
     await insert(G, 'settings', [
       { bailleur_id: gid, key: 'loyers_status', value: JSON.stringify(status) },
       { bailleur_id: gid, key: 'landlord_profile', value: JSON.stringify({ name: 'Marc Durand', company: 'SCI DURAND PATRIMOINE', address: '3 allée des Saules 59130 LAMBERSART', email: DEMO_EMAIL, phone: '06 00 00 00 00' }) }
